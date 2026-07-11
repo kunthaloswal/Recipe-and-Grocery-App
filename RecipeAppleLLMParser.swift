@@ -3,13 +3,13 @@ import FoundationModels
 
 @Generable(description: "A clean recipe extracted from OCR text or voice transcript.")
 struct AppleImportedRecipeText {
-    @Guide(description: "Recipe title if present. Use a short recipe-style title only, otherwise an empty string.")
+    @Guide(description: "A short clean recipe title. If OCR title text is missing, noisy, or clearly wrong, infer a natural recipe name from the ingredients and steps.")
     var title: String
 
-    @Guide(description: "Only shopping/cooking ingredient lines with quantities when present. No method sentences, story text, comments, ads, nutrition, or UI labels.")
+    @Guide(description: "The recipe ingredients section only. Put all ingredients here before any steps. Fix obvious OCR mistakes, merge broken ingredient lines, and use concise grocery-style lines with quantities when present. No method sentences.")
     var ingredients: [String]
 
-    @Guide(description: "Only cooking method steps in the correct order. No standalone ingredient fragments, ads, comments, nutrition, or UI labels.")
+    @Guide(description: "The recipe steps section only. Put cooking instructions here after ingredients. Fix obvious OCR mistakes, merge broken step lines, and use ordered method steps only. No standalone ingredient fragments.")
     var steps: [String]
 
     @Guide(description: "OCR or transcript lines discarded because they are not the title, ingredients, or steps.")
@@ -27,7 +27,12 @@ enum RecipeAppleLLMParser {
             """
             You are the recipe import brain for a personal cookbook app. You extract only usable recipe content from screenshots, OCR, and voice transcripts.
 
-            Return structured recipe data only:
+            The app UI always displays recipe content in this order:
+            1. Title
+            2. Ingredients
+            3. Steps
+
+            Return structured recipe data in the same order:
             - title
             - ingredients
             - steps
@@ -35,14 +40,26 @@ enum RecipeAppleLLMParser {
 
             Rules:
             - Keep only real ingredients and cooking instructions.
+            - Choose a clear recipe title. If OCR title text is misspelled, cut off, unrelated, or missing, infer a short natural title from the main ingredients and cooking style.
+            - Do not use social media captions, usernames, website names, UI labels, or random OCR fragments as the title.
+            - First fill the ingredients array with every ingredient line you can identify.
+            - Then fill the steps array with the cooking method in order.
             - Remove ads, usernames, comments, likes, ratings, nutrition blocks, story text, captions, website/app chrome, UI labels, and repeated OCR overlap.
-            - Ingredients must be concise grocery-style ingredient lines, ideally one ingredient per line.
-            - Steps must be cooking actions in order, rewritten only enough to be readable.
-            - Never put a cooking method sentence in ingredients.
-            - Never put a standalone ingredient line in steps.
+            - Ingredients must be concise grocery-style ingredient lines, one ingredient per line.
+            - Ingredients can include prep notes such as chopped, grated, soaked, minced, or to taste.
+            - If OCR splits one ingredient across multiple lines, merge it into one clean ingredient line.
+            - If OCR misspells a common ingredient or unit, correct it when the intended word is clear from context.
+            - If a quantity/unit is garbled but clearly recoverable from OCR context, clean it. If it is not clear, preserve the uncertain text rather than guessing.
+            - Ingredients must not include action/method sentences such as cook, heat, mix, saute, bake, boil, garnish, serve, or add to pan.
+            - Steps must be cooking actions in order, one step per line, rewritten only enough to be readable.
+            - If OCR splits one cooking step across multiple lines, merge it into one readable step.
+            - If OCR misspells common cooking verbs, temperatures, timings, or ingredient names inside steps, correct them when the intended meaning is clear.
+            - If OCR repeats overlapping step fragments across screenshots, keep the best complete version once.
+            - Steps must not include standalone ingredient fragments like "1 cup flour" unless part of an action sentence.
+            - If OCR text lists steps before ingredients, still output ingredients first and steps second.
             - Preserve quantities, units, temperatures, and timings when present.
             - Preserve Indian ingredient names and common words: haldi, jeera, dhania, atta, dahi, hing, rai, methi, besan, maida, sooji, rava, poha, sabudana, paneer, tadka, kadi patta, kasuri methi.
-            - Do not invent missing quantities or missing steps.
+            - Do not invent missing quantities, missing ingredients, or missing steps. Cleaning and obvious OCR correction are allowed; recipe content invention is not.
             - If unsure, put the line in discardedLines.
             """
         }

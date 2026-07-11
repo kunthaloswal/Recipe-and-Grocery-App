@@ -4,13 +4,55 @@ import Speech
 import AVFoundation
 #endif
 
-private struct RecipeImportDraft: Identifiable {
+struct RecipeImportDraft: Identifiable {
     let id = UUID()
     let source: String
+    let importStatus: RecipeImportStatus
     var title: String
     var ingredients: [String]
     var instructions: [String]
     var originalText: String
+}
+
+enum RecipeImportStatus {
+    case appleIntelligenceUsed
+    case appleIntelligenceNotUsed(reason: String)
+
+    var title: String {
+        switch self {
+        case .appleIntelligenceUsed:
+            return "LLM Used"
+        case .appleIntelligenceNotUsed:
+            return "LLM Not Used"
+        }
+    }
+
+    var message: String {
+        switch self {
+        case .appleIntelligenceUsed:
+            return "Apple Intelligence cleaned this recipe. Review it before filling the form."
+        case .appleIntelligenceNotUsed(let reason):
+            return "\(reason) Local cleanup was used instead so you can still review the import."
+        }
+    }
+
+    var systemImage: String {
+        switch self {
+        case .appleIntelligenceUsed:
+            return "sparkles"
+        case .appleIntelligenceNotUsed:
+            return "exclamationmark.triangle.fill"
+        }
+    }
+
+    var tint: Color {
+        switch self {
+        case .appleIntelligenceUsed:
+            return AppTheme.produce
+        case .appleIntelligenceNotUsed:
+            return AppTheme.tomato
+        }
+    }
 }
 
 struct AddRecipeView: View {
@@ -40,58 +82,21 @@ struct AddRecipeView: View {
 
     var body: some View {
         NavigationStack {
-            Form {
-                Section {
-                    HStack(spacing: 10) {
-                        Button {
-                            showingScreenshotImport = true
-                        } label: {
-                            ImportMiniButton(title: "Screenshots", systemImage: "photo.on.rectangle.angled")
-                        }
-
-                        Button {
-                            showingDictation = true
-                        } label: {
-                            ImportMiniButton(title: "Voice", systemImage: "mic")
-                        }
-                    }
-                    .buttonStyle(.plain)
-
-                    if isPreparingImport {
-                        ProgressView("Apple Intelligence is cleaning the recipe...")
-                            .font(.caption)
-                            .tint(AppTheme.accent)
-                    } else if let importMessage {
-                        Text(importMessage)
-                            .font(.caption)
-                            .foregroundStyle(AppTheme.mutedInk)
-                    }
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    inputHero
+                    importPanel
+                    recipeDetailsPanel
+                    ingredientsPanel
+                    instructionsPanel
                 }
-
-                Section("Recipe") {
-                    TextField("Title", text: $title)
-                }
-
-                Section("Ingredients") {
-                    TextEditor(text: $ingredientsText)
-                        .frame(minHeight: 160)
-                }
-
-                Section("Instructions") {
-                    TextEditor(text: $instructionsText)
-                        .frame(minHeight: 180)
-                }
-
-                Section("Tags") {
-                    TextField("Comma-separated tags", text: $tagsText)
-                    Text("Tags are editable and help the weekly planner avoid showing duplicate-tag recipes.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
+                .padding(.horizontal, 20)
+                .padding(.top, 8)
+                .padding(.bottom, 22)
             }
-            .scrollContentBackground(.hidden)
             .background(AppTheme.background)
             .navigationTitle(existingRecipe == nil ? "Add Recipe" : "Edit Recipe")
+            .navigationBarTitleDisplayMode(.inline)
             .tint(AppTheme.accent)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -106,8 +111,8 @@ struct AddRecipeView: View {
                 }
             }
             .sheet(isPresented: $showingScreenshotImport) {
-                RecipeScreenshotImportView { importedBlocks in
-                    prepareImportedBlocksForReview(importedBlocks)
+                RecipeScreenshotImportView { draft in
+                    showImportReview(afterDismissalWith: draft)
                 }
             }
             .sheet(isPresented: $showingDictation) {
@@ -137,6 +142,177 @@ struct AddRecipeView: View {
         }
     }
 
+    private var inputHero: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .center, spacing: 12) {
+                ZStack {
+                    Circle()
+                        .fill(AppTheme.accentSoft)
+
+                    Image(systemName: existingRecipe == nil ? "book.pages" : "pencil.and.list.clipboard")
+                        .font(.headline.weight(.bold))
+                        .foregroundStyle(AppTheme.accent)
+                }
+                .frame(width: 38, height: 38)
+
+                VStack(alignment: .leading, spacing: 4) {
+                    SectionEyebrow(title: existingRecipe == nil ? "Recipe Capture" : "Recipe Polish")
+
+                    Text(existingRecipe == nil ? "Add a recipe your way." : "Tune the details before saving.")
+                        .font(.title3.weight(.heavy))
+                        .foregroundStyle(AppTheme.ink)
+                }
+            }
+
+            HStack(spacing: 8) {
+                StatusPill(
+                    title: saveStatusTitle,
+                    systemImage: canSave ? "checkmark.circle.fill" : "circle.dashed",
+                    tint: canSave ? AppTheme.produce : AppTheme.mutedInk
+                )
+
+                StatusPill(
+                    title: "\(splitListText(ingredientsText).count) ingredients",
+                    systemImage: "carrot",
+                    tint: AppTheme.produce
+                )
+
+                StatusPill(
+                    title: "\(splitListText(instructionsText).count) steps",
+                    systemImage: "list.number",
+                    tint: AppTheme.tomato
+                )
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var importPanel: some View {
+        CompactInputCard {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(spacing: 10) {
+                    Label("Import", systemImage: "sparkles")
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(AppTheme.mutedInk)
+
+                    Spacer(minLength: 8)
+
+                    HStack(spacing: 8) {
+                        Button {
+                            showingScreenshotImport = true
+                        } label: {
+                            ImportMiniButton(title: "Screenshots", systemImage: "photo.on.rectangle.angled")
+                        }
+
+                        Button {
+                            showingDictation = true
+                        } label: {
+                            ImportMiniButton(title: "Voice", systemImage: "mic")
+                        }
+                    }
+                    .fixedSize(horizontal: true, vertical: false)
+                }
+                .buttonStyle(.plain)
+
+                importStatusView
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var importStatusView: some View {
+        if isPreparingImport {
+            HStack(spacing: 10) {
+                ProgressView()
+                    .tint(AppTheme.accent)
+
+                Text("Apple Intelligence is cleaning the recipe...")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(AppTheme.mutedInk)
+            }
+            .padding(12)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(AppTheme.softFill.opacity(0.6), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        } else if let importMessage {
+            Label(importMessage, systemImage: importMessage.contains("used") ? "sparkles" : "exclamationmark.triangle")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(importMessage.contains("used") ? AppTheme.produce : AppTheme.tomato)
+                .padding(12)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(AppTheme.softFill.opacity(0.6), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        }
+    }
+
+    private var recipeDetailsPanel: some View {
+        CompactInputCard {
+            VStack(alignment: .leading, spacing: 12) {
+                SectionHeader(
+                    eyebrow: "Basics",
+                    title: "Name and tag it",
+                    subtitle: "Tags help the weekly planner recommend variety."
+                )
+
+                RecipeInputField(
+                    title: "Recipe title",
+                    placeholder: "Creamy tomato pasta",
+                    text: $title
+                )
+
+                RecipeInputField(
+                    title: "Tags",
+                    placeholder: "Indian, quick, paneer",
+                    text: $tagsText
+                )
+            }
+        }
+    }
+
+    private var ingredientsPanel: some View {
+        CompactInputCard {
+            VStack(alignment: .leading, spacing: 12) {
+                SectionHeader(
+                    eyebrow: "Ingredients",
+                    title: "Bulleted ingredients",
+                    subtitle: "One line per item. Bullets are fine."
+                )
+
+                RecipeMultilineInput(
+                    placeholder: "• 8 oz pasta\n• 2 cloves garlic\n• 1 cup tomato sauce",
+                    text: $ingredientsText,
+                    minHeight: 118,
+                    prefixStyle: .bullet
+                )
+            }
+        }
+    }
+
+    private var instructionsPanel: some View {
+        CompactInputCard {
+            VStack(alignment: .leading, spacing: 12) {
+                SectionHeader(
+                    eyebrow: "Steps",
+                    title: "Numbered cooking steps",
+                    subtitle: "Each line becomes one step."
+                )
+
+                RecipeMultilineInput(
+                    placeholder: "1. Cook the pasta until al dente.\n2. Warm oil and cook garlic.\n3. Toss with sauce and serve.",
+                    text: $instructionsText,
+                    minHeight: 132,
+                    prefixStyle: .numbered
+                )
+            }
+        }
+    }
+
+    private var canSave: Bool {
+        !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    private var saveStatusTitle: String {
+        canSave ? "Ready to save" : "Needs title"
+    }
+
     private func save() {
         let recipe = Recipe(
             id: existingRecipe?.id ?? UUID(),
@@ -155,11 +331,6 @@ struct AddRecipeView: View {
         dismiss()
     }
 
-    private func prepareImportedBlocksForReview(_ blocks: [String]) {
-        guard !blocks.isEmpty else { return }
-        prepareTextForReview(blocks.joined(separator: "\n"), source: "Screenshots")
-    }
-
     private func prepareDictatedTextForReview(_ transcript: String) {
         prepareTextForReview(transcript, source: "Voice Dictation")
     }
@@ -175,6 +346,7 @@ struct AddRecipeView: View {
                 let parsedRecipe = try await RecipeAppleLLMParser.parse(text)
                 let draft = RecipeImportDraft(
                     source: source,
+                    importStatus: .appleIntelligenceUsed,
                     title: parsedRecipe.title ?? "",
                     ingredients: parsedRecipe.ingredients,
                     instructions: parsedRecipe.instructions,
@@ -189,9 +361,19 @@ struct AddRecipeView: View {
             } catch {
                 await MainActor.run {
                     let message = appleIntelligenceFailureMessage(for: error)
+                    let fallbackRecipe = RecipeTextParser.parse(text)
+                    let draft = RecipeImportDraft(
+                        source: source,
+                        importStatus: .appleIntelligenceNotUsed(reason: message),
+                        title: fallbackRecipe.title ?? "",
+                        ingredients: fallbackRecipe.ingredients,
+                        instructions: fallbackRecipe.instructions,
+                        originalText: text
+                    )
+
                     isPreparingImport = false
-                    importMessage = message
-                    importAlertMessage = message
+                    importMessage = "Apple Intelligence did not run. Local cleanup was used."
+                    showImportReview(afterDismissalWith: draft)
                 }
             }
         }
@@ -199,11 +381,14 @@ struct AddRecipeView: View {
 
     private func appleIntelligenceFailureMessage(for error: Error) -> String {
         let reason = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
-        return "\(reason) The LLM did not run, so the recipe was not auto-filled."
+        return "\(reason) The LLM did not run."
     }
 
     private func showImportReview(afterDismissalWith draft: RecipeImportDraft) {
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+        showingScreenshotImport = false
+        showingDictation = false
+
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.55) {
             pendingImportDraft = draft
         }
     }
@@ -236,9 +421,184 @@ private struct ImportMiniButton: View {
                 .font(.subheadline.weight(.semibold))
         }
         .foregroundStyle(AppTheme.mutedInk)
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 10)
-        .background(AppTheme.softFill.opacity(0.72), in: Capsule())
+        .padding(.horizontal, 11)
+        .padding(.vertical, 7)
+        .background(AppTheme.softFill.opacity(0.55), in: Capsule())
+    }
+}
+
+private struct SectionHeader: View {
+    let eyebrow: String
+    let title: String
+    let subtitle: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            SectionEyebrow(title: eyebrow)
+
+            Text(title)
+                .font(.headline.weight(.heavy))
+                .foregroundStyle(AppTheme.ink)
+
+            Text(subtitle)
+                .font(.caption)
+                .foregroundStyle(AppTheme.mutedInk)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+}
+
+private struct CompactInputCard<Content: View>: View {
+    let content: Content
+
+    init(@ViewBuilder content: () -> Content) {
+        self.content = content()
+    }
+
+    var body: some View {
+        content
+            .padding(14)
+            .background(AppTheme.card, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 20, style: .continuous)
+                    .stroke(AppTheme.separator.opacity(0.65), lineWidth: 1)
+            )
+            .shadow(color: .black.opacity(0.035), radius: 12, x: 0, y: 7)
+    }
+}
+
+private struct StatusPill: View {
+    let title: String
+    let systemImage: String
+    let tint: Color
+
+    var body: some View {
+        Label(title, systemImage: systemImage)
+            .font(.caption.weight(.bold))
+            .foregroundStyle(AppTheme.ink)
+            .lineLimit(1)
+            .minimumScaleFactor(0.85)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 7)
+            .background(tint.opacity(0.16), in: Capsule())
+    }
+}
+
+private struct RecipeInputField: View {
+    let title: String
+    let placeholder: String
+    @Binding var text: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title)
+                .font(.caption.weight(.bold))
+                .foregroundStyle(AppTheme.mutedInk)
+
+            TextField(placeholder, text: $text)
+                .font(.body.weight(.semibold))
+                .foregroundStyle(AppTheme.ink)
+                .textInputAutocapitalization(.words)
+                .padding(14)
+                .background(AppTheme.softFill.opacity(0.62), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        .stroke(AppTheme.separator.opacity(0.7), lineWidth: 1)
+                )
+        }
+    }
+}
+
+private struct RecipeMultilineInput: View {
+    enum PrefixStyle {
+        case none
+        case bullet
+        case numbered
+    }
+
+    let placeholder: String
+    @Binding var text: String
+    let minHeight: CGFloat
+    var prefixStyle: PrefixStyle = .none
+
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                Text(placeholder)
+                    .font(.body)
+                    .foregroundStyle(AppTheme.mutedInk.opacity(0.62))
+                    .padding(.horizontal, 18)
+                    .padding(.vertical, 16)
+                    .allowsHitTesting(false)
+            }
+
+            TextEditor(text: formattedTextBinding)
+                .font(.body)
+                .foregroundStyle(AppTheme.ink)
+                .scrollContentBackground(.hidden)
+                .padding(10)
+                .frame(minHeight: minHeight)
+                .background(Color.clear)
+        }
+        .onAppear {
+            text = formattedText(text)
+        }
+        .background(AppTheme.softFill.opacity(0.62), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .stroke(AppTheme.separator.opacity(0.7), lineWidth: 1)
+        )
+    }
+
+    private var formattedTextBinding: Binding<String> {
+        Binding(
+            get: { text },
+            set: { text = formattedText($0) }
+        )
+    }
+
+    private func formattedText(_ value: String) -> String {
+        guard prefixStyle != .none else { return value }
+
+        let lines = value.components(separatedBy: .newlines)
+        var number = 1
+
+        return lines.map { line in
+            let cleaned = cleanInputPrefix(line)
+            guard !cleaned.isEmpty else { return "" }
+
+            switch prefixStyle {
+            case .none:
+                return cleaned
+            case .bullet:
+                return "• \(cleaned)"
+            case .numbered:
+                defer { number += 1 }
+                return "\(number). \(cleaned)"
+            }
+        }
+        .joined(separator: "\n")
+    }
+
+    private func cleanInputPrefix(_ value: String) -> String {
+        var item = value.trimmingCharacters(in: .whitespacesAndNewlines)
+
+        while let first = item.first, ["•", "-", "*", "–", "—"].contains(first) {
+            item.removeFirst()
+            item = item.trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+
+        let parts = item.split(separator: " ", maxSplits: 1, omittingEmptySubsequences: true)
+        guard let marker = parts.first, parts.count == 2 else {
+            return item
+        }
+
+        let trimmedMarker = marker.trimmingCharacters(in: CharacterSet(charactersIn: ".:)"))
+        if !trimmedMarker.isEmpty, trimmedMarker.allSatisfy(\.isNumber) {
+            return String(parts[1]).trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+
+        return item
     }
 }
 
@@ -246,6 +606,7 @@ private struct RecipeImportReviewView: View {
     @Environment(\.dismiss) private var dismiss
 
     let source: String
+    let importStatus: RecipeImportStatus
     let originalText: String
     let onUseDraft: (RecipeImportDraft) -> Void
 
@@ -255,6 +616,7 @@ private struct RecipeImportReviewView: View {
 
     init(draft: RecipeImportDraft, onUseDraft: @escaping (RecipeImportDraft) -> Void) {
         self.source = draft.source
+        self.importStatus = draft.importStatus
         self.originalText = draft.originalText
         self.onUseDraft = onUseDraft
         _title = State(initialValue: draft.title)
@@ -267,22 +629,24 @@ private struct RecipeImportReviewView: View {
             Form {
                 Section {
                     HStack(alignment: .top, spacing: 12) {
-                        Image(systemName: "sparkles")
-                            .font(.title3.weight(.bold))
-                            .foregroundStyle(AppTheme.produce)
+                        Image(systemName: importStatus.systemImage)
+                            .font(.title2.weight(.bold))
+                            .foregroundStyle(importStatus.tint)
+                            .frame(width: 34, height: 34)
 
                         VStack(alignment: .leading, spacing: 4) {
-                            Text("LLM Used")
+                            Text(importStatus.title)
                                 .font(.headline.weight(.bold))
                                 .foregroundStyle(AppTheme.ink)
 
-                            Text("Apple Intelligence cleaned this recipe. Review it before filling the form.")
+                            Text(importStatus.message)
                                 .font(.subheadline)
                                 .foregroundStyle(AppTheme.mutedInk)
                         }
                     }
-                    .padding(.vertical, 8)
-                    .padding(.horizontal, 2)
+                    .padding(12)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(importStatus.tint.opacity(0.16), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                 }
 
                 Section("Title") {
@@ -333,6 +697,7 @@ private struct RecipeImportReviewView: View {
                     Button("Use Draft") {
                         onUseDraft(RecipeImportDraft(
                             source: source,
+                            importStatus: importStatus,
                             title: title.trimmingCharacters(in: .whitespacesAndNewlines),
                             ingredients: splitListText(ingredientsText),
                             instructions: splitListText(instructionsText),

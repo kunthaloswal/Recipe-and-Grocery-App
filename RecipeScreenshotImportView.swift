@@ -9,13 +9,16 @@ struct RecipeScreenshotImportView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var recognizedBlocks: [String] = []
     @State private var isProcessing = false
+    @State private var isPreparingWithAI = false
     @State private var errorMessage: String?
+    @State private var preparedDraft: RecipeImportDraft?
+    @State private var showImportStatusAlert = false
 
 #if os(iOS)
     @State private var selectedItems: [PhotosPickerItem] = []
 #endif
 
-    let onComplete: ([String]) -> Void
+    let onComplete: (RecipeImportDraft) -> Void
 
     var body: some View {
         NavigationStack {
@@ -33,6 +36,9 @@ struct RecipeScreenshotImportView: View {
                     if isProcessing {
                         ProgressView("Reading screenshots...")
                             .tint(AppTheme.accent)
+                    } else if isPreparingWithAI {
+                        ProgressView("Checking with Apple Intelligence...")
+                            .tint(AppTheme.accent)
                     }
                 }
 #else
@@ -46,6 +52,12 @@ struct RecipeScreenshotImportView: View {
                     Section {
                         Text(errorMessage)
                             .foregroundStyle(.red)
+                    }
+                }
+
+                if let preparedDraft {
+                    Section {
+                        LLMStatusBanner(status: preparedDraft.importStatus)
                     }
                 }
 
@@ -68,15 +80,25 @@ struct RecipeScreenshotImportView: View {
                 }
 
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Use Text") {
-                        let cleaned = recognizedBlocks
-                            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-                            .filter { !$0.isEmpty }
-                        onComplete(cleaned)
-                        dismiss()
+                    Button(preparedDraft == nil ? "Run AI" : "Review Draft") {
+                        if let preparedDraft {
+                            onComplete(preparedDraft)
+                            dismiss()
+                        } else {
+                            prepareRecognizedTextForReview()
+                        }
                     }
-                    .disabled(recognizedBlocks.allSatisfy { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty })
+                    .disabled(
+                        isProcessing
+                        || isPreparingWithAI
+                        || recognizedBlocks.allSatisfy { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+                    )
                 }
+            }
+            .alert(preparedDraft?.importStatus.title ?? "Screenshot Import", isPresented: $showImportStatusAlert) {
+                Button("OK", role: .cancel) { }
+            } message: {
+                Text(preparedDraft?.importStatus.message ?? "")
             }
 #if os(iOS)
             .onChange(of: selectedItems) { _, newItems in
@@ -89,8 +111,63 @@ struct RecipeScreenshotImportView: View {
     private func binding(for index: Int) -> Binding<String> {
         Binding(
             get: { recognizedBlocks[index] },
-            set: { recognizedBlocks[index] = $0 }
+            set: {
+                recognizedBlocks[index] = $0
+                preparedDraft = nil
+            }
         )
+    }
+
+    private func prepareRecognizedTextForReview() {
+        let cleaned = recognizedBlocks
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+
+        guard !cleaned.isEmpty else { return }
+
+        isPreparingWithAI = true
+        errorMessage = nil
+
+        Task {
+            let draft = await makeDraft(from: cleaned.joined(separator: "\n"))
+
+            await MainActor.run {
+                preparedDraft = draft
+                isPreparingWithAI = false
+                showImportStatusAlert = true
+            }
+        }
+    }
+
+    private func makeDraft(from text: String) async -> RecipeImportDraft {
+        do {
+            let parsedRecipe = try await RecipeAppleLLMParser.parse(text)
+            return RecipeImportDraft(
+                source: "Screenshots",
+                importStatus: .appleIntelligenceUsed,
+                title: parsedRecipe.title ?? "",
+                ingredients: parsedRecipe.ingredients,
+                instructions: parsedRecipe.instructions,
+                originalText: text
+            )
+        } catch {
+            let message = appleIntelligenceFailureMessage(for: error)
+            let fallbackRecipe = RecipeTextParser.parse(text)
+
+            return RecipeImportDraft(
+                source: "Screenshots",
+                importStatus: .appleIntelligenceNotUsed(reason: message),
+                title: fallbackRecipe.title ?? "",
+                ingredients: fallbackRecipe.ingredients,
+                instructions: fallbackRecipe.instructions,
+                originalText: text
+            )
+        }
+    }
+
+    private func appleIntelligenceFailureMessage(for error: Error) -> String {
+        let reason = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+        return "\(reason) The LLM did not run."
     }
 
 #if os(iOS)
@@ -98,11 +175,14 @@ struct RecipeScreenshotImportView: View {
         guard !items.isEmpty else {
             recognizedBlocks = []
             errorMessage = nil
+            preparedDraft = nil
             return
         }
 
         isProcessing = true
+        isPreparingWithAI = false
         errorMessage = nil
+        preparedDraft = nil
 
         Task {
             var blocks: [String] = []
@@ -124,6 +204,20 @@ struct RecipeScreenshotImportView: View {
                 recognizedBlocks = blocks
                 errorMessage = blocks.isEmpty ? "No readable recipe text was found in the selected screenshots." : nil
                 isProcessing = false
+            }
+
+            if !blocks.isEmpty {
+                await MainActor.run {
+                    isPreparingWithAI = true
+                }
+
+                let draft = await makeDraft(from: blocks.joined(separator: "\n"))
+
+                await MainActor.run {
+                    preparedDraft = draft
+                    isPreparingWithAI = false
+                    showImportStatusAlert = true
+                }
             }
         }
     }
@@ -150,6 +244,31 @@ struct RecipeScreenshotImportView: View {
         }
     }
 #endif
+}
+
+private struct LLMStatusBanner: View {
+    let status: RecipeImportStatus
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 12) {
+            Image(systemName: status.systemImage)
+                .font(.title3.weight(.bold))
+                .foregroundStyle(status.tint)
+                .frame(width: 28, height: 28)
+
+            VStack(alignment: .leading, spacing: 4) {
+                Text(status.title)
+                    .font(.headline.weight(.bold))
+                    .foregroundStyle(AppTheme.ink)
+
+                Text(status.message)
+                    .font(.caption)
+                    .foregroundStyle(AppTheme.mutedInk)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .padding(.vertical, 6)
+    }
 }
 
 private struct ImportScreenshotRow: View {

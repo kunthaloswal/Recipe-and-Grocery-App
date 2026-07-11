@@ -76,10 +76,31 @@ extension Recipe {
 func splitListText(_ text: String) -> [String] {
     text
         .components(separatedBy: CharacterSet.newlines.union(CharacterSet(charactersIn: ",;")))
-        .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+        .map { cleanListItem($0) }
         .filter { !$0.isEmpty }
 }
 
 func joinedMultilineText(_ items: [String]) -> String {
     items.joined(separator: "\n")
+}
+
+private func cleanListItem(_ text: String) -> String {
+    var item = text.trimmingCharacters(in: .whitespacesAndNewlines)
+
+    while let first = item.first, ["•", "-", "*", "–", "—"].contains(first) {
+        item.removeFirst()
+        item = item.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    let parts = item.split(separator: " ", maxSplits: 1, omittingEmptySubsequences: true)
+    guard let marker = parts.first, parts.count == 2 else {
+        return item
+    }
+
+    let trimmedMarker = marker.trimmingCharacters(in: CharacterSet(charactersIn: ".:)"))
+    if !trimmedMarker.isEmpty, trimmedMarker.allSatisfy(\.isNumber) {
+        return String(parts[1]).trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    return item
 }
