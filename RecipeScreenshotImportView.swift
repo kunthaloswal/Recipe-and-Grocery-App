@@ -140,8 +140,10 @@ struct RecipeScreenshotImportView: View {
     }
 
     private func makeDraft(from text: String) async -> RecipeImportDraft {
+        let cleanedText = RecipeImportTextCleaner.cleanedOCRText(text)
+
         do {
-            let parsedRecipe = try await RecipeAppleLLMParser.parse(text)
+            let parsedRecipe = try await RecipeAppleLLMParser.parse(cleanedText)
             return RecipeImportDraft(
                 source: "Screenshots",
                 importStatus: .appleIntelligenceUsed,
@@ -152,7 +154,7 @@ struct RecipeScreenshotImportView: View {
             )
         } catch {
             let message = appleIntelligenceFailureMessage(for: error)
-            let fallbackRecipe = RecipeTextParser.parse(text)
+            let fallbackRecipe = RecipeTextParser.parse(cleanedText)
 
             return RecipeImportDraft(
                 source: "Screenshots",

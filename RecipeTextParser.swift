@@ -7,9 +7,128 @@ struct ParsedRecipeText {
     let discardedLines: [String]
 }
 
+enum RecipeImportTextCleaner {
+    static func cleanedOCRText(_ text: String) -> String {
+        text
+            .replacingOccurrences(of: "\r", with: "\n")
+            .replacingOccurrences(of: "\u{00A0}", with: " ")
+            .components(separatedBy: .newlines)
+            .map(cleanOCRLine)
+            .filter { !$0.isEmpty }
+            .filter { !isOCRNoiseLine($0) }
+            .joined(separator: "\n")
+    }
+
+    static func cleanedImportedIngredients(_ ingredients: [String]) -> [String] {
+        ingredients
+            .map(cleanOCRLine)
+            .map(removeListMarker)
+            .filter { !$0.isEmpty }
+            .filter { !isOCRNoiseLine($0) }
+            .filter { !isSectionOnlyLine($0) }
+            .filter { !isInstructionLikeLine($0) }
+            .uniquedByNormalizedText()
+    }
+
+    static func cleanedImportedSteps(_ steps: [String]) -> [String] {
+        steps
+            .map(cleanOCRLine)
+            .map(removeListMarker)
+            .filter { !$0.isEmpty }
+            .filter { !isOCRNoiseLine($0) }
+            .filter { !isSectionOnlyLine($0) }
+            .filter { !isIncompleteOCRFragment($0) }
+            .filter { !isStandaloneIngredientLikeLine($0) }
+            .uniquedByNormalizedText()
+    }
+
+    private static func cleanOCRLine(_ line: String) -> String {
+        line
+            .replacingOccurrences(of: #"^[•\-_—–]+\s*"#, with: "", options: .regularExpression)
+            .replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private static func removeListMarker(_ line: String) -> String {
+        line
+            .replacingOccurrences(of: #"^(\d+[\).:-]?|[ivx]+[\).:-]?)\s+"#, with: "", options: [.regularExpression, .caseInsensitive])
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private static func isOCRNoiseLine(_ line: String) -> Bool {
+        let lower = normalizedImportKey(line)
+        guard !lower.isEmpty else { return true }
+
+        if lower.range(of: #"^\d{1,2}:\d{2}\s*[ap]?\s*m?$"#, options: .regularExpression) != nil { return true }
+        if lower.range(of: #"^[123]x$"#, options: .regularExpression) != nil { return true }
+        if lower.range(of: #"^for\s+\d+$"#, options: .regularExpression) != nil { return true }
+        if lower.range(of: #"^[a-z]{1,3}$"#, options: .regularExpression) != nil { return true }
+        if lower.contains(".com") || lower.contains("www.") || lower.hasPrefix("http") { return true }
+        if ["ingredients", "ingredient", "instructions", "instruction", "steps", "method"].contains(lower) { return true }
+
+        let blockedFragments = [
+            "business video",
+            "wa business",
+            "hebbarskitchen",
+            "anki",
+            "av",
+            "goh",
+            "scale",
+            "servings"
+        ]
+
+        return blockedFragments.contains { lower == $0 || lower.contains($0) }
+    }
+
+    private static func isSectionOnlyLine(_ line: String) -> Bool {
+        let lower = normalizedImportKey(line).trimmingCharacters(in: CharacterSet(charactersIn: ":"))
+        return lower.hasPrefix("for ") || ["for blanching", "for sabzi", "for tempering", "for tadka"].contains(lower)
+    }
+
+    private static func isIncompleteOCRFragment(_ line: String) -> Bool {
+        let lower = normalizedImportKey(line)
+        if lower.contains("=") { return true }
+        if lower.hasSuffix("-") { return true }
+        if lower.range(of: #"[a-z]{1,3}=$"#, options: .regularExpression) != nil { return true }
+        return false
+    }
+
+    private static func isInstructionLikeLine(_ line: String) -> Bool {
+        let lower = normalizedImportKey(line)
+        let actionWords = [
+            "add", "boil", "cook", "drain", "heat", "saute", "sauté", "mix",
+            "stir", "cover", "serve", "garnish", "blanch", "fry", "roast"
+        ]
+
+        return actionWords.contains { lower.hasPrefix($0 + " ") || lower.contains(" " + $0 + " ") }
+    }
+
+    private static func isStandaloneIngredientLikeLine(_ line: String) -> Bool {
+        let lower = normalizedImportKey(line)
+        let hasQuantity = lower.range(of: #"\b\d+([\/.]\d+)?\b"#, options: .regularExpression) != nil
+            || lower.contains("\u{00BD}")
+            || lower.contains("\u{00BC}")
+            || lower.contains("\u{00BE}")
+
+        guard hasQuantity else { return false }
+
+        let words = lower.split(separator: " ")
+        return words.count <= 7 && !isInstructionLikeLine(line)
+    }
+
+    private static func normalizedImportKey(_ text: String) -> String {
+        text
+            .folding(options: [.diacriticInsensitive, .caseInsensitive], locale: .current)
+            .lowercased()
+            .replacingOccurrences(of: #"[^a-z0-9/.\s:=]"#, with: "", options: .regularExpression)
+            .replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+}
+
 enum RecipeTextParser {
     static func parse(_ text: String) -> ParsedRecipeText {
-        let lines = normalizedLines(from: text)
+        let lines = normalizedLines(from: RecipeImportTextCleaner.cleanedOCRText(text))
         guard !lines.isEmpty else {
             return ParsedRecipeText(title: nil, ingredients: [], instructions: [], discardedLines: [])
         }
@@ -23,8 +142,8 @@ enum RecipeTextParser {
 
         return ParsedRecipeText(
             title: title,
-            ingredients: ingredients,
-            instructions: instructions,
+            ingredients: RecipeImportTextCleaner.cleanedImportedIngredients(ingredients),
+            instructions: RecipeImportTextCleaner.cleanedImportedSteps(instructions),
             discardedLines: discarded
         )
     }

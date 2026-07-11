@@ -23,6 +23,8 @@ enum RecipeAppleLLMParser {
             throw AppleLLMParserError.modelUnavailable(model.availability)
         }
 
+        let cleanedInput = RecipeImportTextCleaner.cleanedOCRText(text)
+
         let session = LanguageModelSession(model: model) {
             """
             You are the recipe import brain for a personal cookbook app. You extract only usable recipe content from screenshots, OCR, and voice transcripts.
@@ -45,6 +47,9 @@ enum RecipeAppleLLMParser {
             - First fill the ingredients array with every ingredient line you can identify.
             - Then fill the steps array with the cooking method in order.
             - Remove ads, usernames, comments, likes, ratings, nutrition blocks, story text, captions, website/app chrome, UI labels, and repeated OCR overlap.
+            - Remove recipe scale controls like 1x, 2x, 3x.
+            - Remove source domains, watermarks, app names, video controls, page labels, and partial website text such as hebbarskitchen.com, WA Business Video, Anki, AV, timestamps, and random fragments.
+            - Remove repeated section headers such as INGREDIENTS, INSTRUCTIONS, FOR BLANCHING, FOR SABZI, and do not include section headings as recipe lines.
             - Ingredients must be concise grocery-style ingredient lines, one ingredient per line.
             - Ingredients can include prep notes such as chopped, grated, soaked, minced, or to taste.
             - If OCR splits one ingredient across multiple lines, merge it into one clean ingredient line.
@@ -55,6 +60,7 @@ enum RecipeAppleLLMParser {
             - If OCR splits one cooking step across multiple lines, merge it into one readable step.
             - If OCR misspells common cooking verbs, temperatures, timings, or ingredient names inside steps, correct them when the intended meaning is clear.
             - If OCR repeats overlapping step fragments across screenshots, keep the best complete version once.
+            - If an OCR step is clearly incomplete or broken, use a later complete duplicate if present; otherwise discard the broken fragment.
             - Steps must not include standalone ingredient fragments like "1 cup flour" unless part of an action sentence.
             - If OCR text lists steps before ingredients, still output ingredients first and steps second.
             - Preserve quantities, units, temperatures, and timings when present.
@@ -68,7 +74,7 @@ enum RecipeAppleLLMParser {
             to: """
             Extract the recipe from this OCR or transcript text:
 
-            \(text)
+            \(cleanedInput)
             """,
             generating: AppleImportedRecipeText.self,
             options: GenerationOptions(
@@ -79,8 +85,8 @@ enum RecipeAppleLLMParser {
 
         return ParsedRecipeText(
             title: response.content.title.nilIfBlank,
-            ingredients: response.content.ingredients.cleanedRecipeLines(),
-            instructions: response.content.steps.cleanedRecipeLines(),
+            ingredients: RecipeImportTextCleaner.cleanedImportedIngredients(response.content.ingredients),
+            instructions: RecipeImportTextCleaner.cleanedImportedSteps(response.content.steps),
             discardedLines: response.content.discardedLines.cleanedRecipeLines()
         )
     }
