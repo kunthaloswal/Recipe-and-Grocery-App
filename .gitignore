@@ -7,6 +7,7 @@ build/
 *.xcscmblueprint
 
 # User-specific Xcode data
+xcuserdata/
 *.xcuserdata/
 project.xcworkspace/xcuserdata/
 
