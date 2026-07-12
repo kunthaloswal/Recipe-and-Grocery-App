@@ -10,6 +10,7 @@ struct RecipeDetailView: View {
     @State private var showingEditRecipe = false
     @State private var showingEditTags = false
     @State private var showingRememberProduce = false
+    @State private var ingredientSelectionRequest: IngredientSelectionRequest?
     @State private var groceryConfirmationMessage: String?
     @State private var scaleFactor = 1.0
 
@@ -77,7 +78,7 @@ struct RecipeDetailView: View {
                                     .font(.caption.weight(.semibold))
                             }
 
-                            Button("Remember Produce") {
+                            Button("Remember Veggies") {
                                 showingRememberProduce = true
                             }
                             .font(.caption.weight(.semibold))
@@ -98,9 +99,8 @@ struct RecipeDetailView: View {
                         }
 
                         HStack(spacing: 12) {
-                            Button("Add Produce") {
-                                groceryStore.addProduceIngredients(from: scaledIngredients, sourceRecipeTitle: recipe.title)
-                                showGroceryConfirmation("Produce ingredients added to grocery list.")
+                            Button("Add Veggies") {
+                                ingredientSelectionRequest = ingredientRequest(for: .produce, recipe: recipe)
                             }
                             .buttonStyle(.borderedProminent)
                             .tint(AppTheme.produce)
@@ -153,9 +153,14 @@ struct RecipeDetailView: View {
                         showGroceryConfirmation("All ingredients added to grocery list.")
                     }
 
-                    Button("Produce + Dairy") {
+                    Button("Veggies + Dairy") {
                         groceryStore.addProduceAndDairyIngredients(from: scaledIngredients, sourceRecipeTitle: recipe.title)
-                        showGroceryConfirmation("Produce and dairy ingredients added to grocery list.")
+                        showGroceryConfirmation("Veggies and dairy ingredients added to grocery list.")
+                    }
+
+                    Button("Spices") {
+                        groceryStore.addSpiceIngredients(from: scaledIngredients, sourceRecipeTitle: recipe.title)
+                        showGroceryConfirmation("Spices added to grocery list.")
                     }
                 } label: {
                     Label("Add Ingredients", systemImage: "cart.badge.plus")
@@ -186,6 +191,9 @@ struct RecipeDetailView: View {
         .sheet(isPresented: $showingRememberProduce) {
             RememberProduceIngredientsView(recipe: recipe)
         }
+        .sheet(item: $ingredientSelectionRequest) { request in
+            IngredientSelectionView(request: request)
+        }
         .alert("Grocery List Updated", isPresented: Binding(
             get: { groceryConfirmationMessage != nil },
             set: { if !$0 { groceryConfirmationMessage = nil } }
@@ -198,6 +206,14 @@ struct RecipeDetailView: View {
 
     private func showGroceryConfirmation(_ message: String) {
         groceryConfirmationMessage = message
+    }
+
+    private func ingredientRequest(for category: GroceryCategory, recipe: Recipe) -> IngredientSelectionRequest {
+        IngredientSelectionRequest(
+            recipeTitle: recipe.title,
+            category: category,
+            ingredients: groceryStore.ingredients(in: category, from: scaledIngredients)
+        )
     }
 
     private func scaleTitle(for factor: Double) -> String {

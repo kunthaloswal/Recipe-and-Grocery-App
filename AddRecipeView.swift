@@ -58,6 +58,7 @@ enum RecipeImportStatus {
 struct AddRecipeView: View {
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var recipeStore: RecipeStore
+    @EnvironmentObject private var groceryStore: GroceryStore
 
     private let existingRecipe: Recipe?
 
@@ -277,10 +278,15 @@ struct AddRecipeView: View {
                 )
 
                 RecipeMultilineInput(
-                    placeholder: "• 8 oz pasta\n• 2 cloves garlic\n• 1 cup tomato sauce",
+                    placeholder: "\(Character(UnicodeScalar(0x2022)!)) 8 oz pasta\n\(Character(UnicodeScalar(0x2022)!)) 2 cloves garlic\n\(Character(UnicodeScalar(0x2022)!)) 1 cup tomato sauce",
                     text: $ingredientsText,
                     minHeight: 118,
                     prefixStyle: .bullet
+                )
+
+                IngredientCategoryPreview(
+                    ingredients: splitListText(ingredientsText),
+                    categoryForIngredient: groceryStore.category(for:)
                 )
             }
         }
@@ -571,7 +577,7 @@ private struct RecipeMultilineInput: View {
             case .none:
                 return cleaned
             case .bullet:
-                return "• \(cleaned)"
+                return "\(Character(UnicodeScalar(0x2022)!)) \(cleaned)"
             case .numbered:
                 defer { number += 1 }
                 return "\(number). \(cleaned)"
@@ -583,7 +589,7 @@ private struct RecipeMultilineInput: View {
     private func cleanInputPrefix(_ value: String) -> String {
         var item = value.trimmingCharacters(in: .whitespacesAndNewlines)
 
-        while let first = item.first, ["•", "-", "*", "–", "—"].contains(first) {
+        while let first = item.first, inputListMarkerCharacters.contains(first) {
             item.removeFirst()
             item = item.trimmingCharacters(in: .whitespacesAndNewlines)
         }
@@ -601,6 +607,49 @@ private struct RecipeMultilineInput: View {
         return item
     }
 }
+
+private struct IngredientCategoryPreview: View {
+    let ingredients: [String]
+    let categoryForIngredient: (String) -> GroceryCategory
+
+    var body: some View {
+        if !ingredients.isEmpty {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Ingredient Tags")
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(AppTheme.mutedInk)
+
+                ForEach(ingredients, id: \.self) { ingredient in
+                    let category = categoryForIngredient(ingredient)
+
+                    HStack(spacing: 8) {
+                        Label(category.title, systemImage: category.icon)
+                            .font(.caption2.weight(.bold))
+                            .foregroundStyle(category.tint)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 5)
+                            .background(category.tint.opacity(0.14), in: Capsule())
+
+                        Text(ingredient)
+                            .font(.caption)
+                            .foregroundStyle(AppTheme.ink)
+                            .lineLimit(1)
+
+                        Spacer()
+                    }
+                }
+            }
+        }
+    }
+}
+
+private let inputListMarkerCharacters: Set<Character> = [
+    "-",
+    "*",
+    Character(UnicodeScalar(0x2022)!),
+    Character(UnicodeScalar(0x2013)!),
+    Character(UnicodeScalar(0x2014)!)
+]
 
 private struct RecipeImportReviewView: View {
     @Environment(\.dismiss) private var dismiss

@@ -87,7 +87,7 @@ func joinedMultilineText(_ items: [String]) -> String {
 private func cleanListItem(_ text: String) -> String {
     var item = text.trimmingCharacters(in: .whitespacesAndNewlines)
 
-    while let first = item.first, ["•", "-", "*", "–", "—"].contains(first) {
+    while let first = item.first, listMarkerCharacters.contains(first) {
         item.removeFirst()
         item = item.trimmingCharacters(in: .whitespacesAndNewlines)
     }
@@ -104,3 +104,11 @@ private func cleanListItem(_ text: String) -> String {
 
     return item
 }
+
+private let listMarkerCharacters: Set<Character> = [
+    "-",
+    "*",
+    Character(UnicodeScalar(0x2022)!),
+    Character(UnicodeScalar(0x2013)!),
+    Character(UnicodeScalar(0x2014)!)
+]

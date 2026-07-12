@@ -16,8 +16,8 @@ struct RememberProduceIngredientsView: View {
     var body: some View {
         NavigationStack {
             List {
-                Section("Choose ingredients to remember as produce") {
-                    Text("Use Save to remember checked ingredients as produce, or Delete to remove checked ingredients from the custom produce list.")
+                Section("Choose ingredients to remember as veggies") {
+                    Text("Use Save to remember checked ingredients as veggies, or Delete to remove checked ingredients from the custom veggie list.")
                         .font(.caption)
                         .foregroundStyle(AppTheme.mutedInk)
 
@@ -35,9 +35,9 @@ struct RememberProduceIngredientsView: View {
                     }
                 }
 
-                Section("Remove from Produce List") {
+                Section("Remove from Veggie List") {
                     if groceryStore.rememberedProduceTerms.isEmpty {
-                        Text("No custom produce ingredients saved yet.")
+                        Text("No custom veggie ingredients saved yet.")
                             .foregroundStyle(AppTheme.mutedInk)
                     } else {
                         ForEach(groceryStore.rememberedProduceTerms, id: \.self) { term in
@@ -51,7 +51,7 @@ struct RememberProduceIngredientsView: View {
                                         .labelStyle(.iconOnly)
                                 }
                                 .buttonStyle(.borderless)
-                                .accessibilityLabel("Remove \(term) from produce list")
+                                .accessibilityLabel("Remove \(term) from veggie list")
                             }
                         }
                         .onDelete { offsets in
@@ -63,7 +63,7 @@ struct RememberProduceIngredientsView: View {
                     }
                 }
             }
-            .navigationTitle("Remember Produce")
+            .navigationTitle("Remember Veggies")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }

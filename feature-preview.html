@@ -1,0 +1,299 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Recipe Grocery Flow Preview</title>
+  <style>
+    :root {
+      --bg: #f7f0e6;
+      --card: #fff9ef;
+      --ink: #2c2118;
+      --muted: #76685c;
+      --line: #e5d7c5;
+      --accent: #b65a3c;
+      --veggie: #6f8f5d;
+      --dairy: #6f93a8;
+      --spice: #b87545;
+      --pantry: #c48a3a;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: var(--bg);
+      color: var(--ink);
+    }
+
+    main {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 28px 18px 48px;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 18px;
+    }
+
+    h1 {
+      grid-column: 1 / -1;
+      margin: 0 0 4px;
+      font-size: clamp(28px, 4vw, 44px);
+      letter-spacing: 0;
+    }
+
+    .subhead {
+      grid-column: 1 / -1;
+      margin: 0 0 14px;
+      color: var(--muted);
+      font-weight: 600;
+    }
+
+    section, .modal {
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 18px;
+      box-shadow: 0 10px 28px rgba(44, 33, 24, 0.08);
+    }
+
+    .eyebrow {
+      color: var(--accent);
+      font-size: 12px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      margin: 0 0 6px;
+    }
+
+    h2 {
+      margin: 0 0 14px;
+      font-size: 22px;
+    }
+
+    .recipe {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 13px 0;
+      border-top: 1px solid var(--line);
+    }
+
+    .recipe:first-of-type { border-top: 0; }
+
+    .recipe-title {
+      font-weight: 800;
+      margin: 0 0 4px;
+    }
+
+    .tags {
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    button {
+      border: 0;
+      border-radius: 8px;
+      padding: 10px 12px;
+      background: var(--accent);
+      color: white;
+      font-weight: 800;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    button.secondary {
+      background: rgba(111, 143, 93, 0.16);
+      color: var(--veggie);
+    }
+
+    button.ghost {
+      background: transparent;
+      color: var(--muted);
+    }
+
+    .grow { flex: 1; }
+
+    .tag-row {
+      display: grid;
+      gap: 8px;
+    }
+
+    .ingredient {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 9px 0;
+      border-top: 1px solid rgba(229, 215, 197, 0.75);
+    }
+
+    .ingredient:first-child { border-top: 0; }
+
+    .pill {
+      min-width: 72px;
+      text-align: center;
+      border-radius: 999px;
+      padding: 5px 8px;
+      font-size: 12px;
+      font-weight: 800;
+    }
+
+    .veggie { color: var(--veggie); background: rgba(111, 143, 93, 0.16); }
+    .dairy { color: var(--dairy); background: rgba(111, 147, 168, 0.16); }
+    .spice { color: var(--spice); background: rgba(184, 117, 69, 0.16); }
+    .pantry { color: var(--pantry); background: rgba(196, 138, 58, 0.16); }
+
+    .overlay {
+      position: fixed;
+      inset: 0;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 18px;
+      background: rgba(44, 33, 24, 0.34);
+    }
+
+    .overlay.open { display: flex; }
+
+    .modal {
+      width: min(480px, 100%);
+      max-height: 90vh;
+      overflow: auto;
+    }
+
+    .modal-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 12px;
+    }
+
+    label.check {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 11px 0;
+      border-top: 1px solid var(--line);
+      font-weight: 650;
+    }
+
+    input[type="checkbox"] {
+      width: 20px;
+      height: 20px;
+      accent-color: var(--veggie);
+    }
+
+    .cart-item {
+      padding: 11px 0;
+      border-top: 1px solid var(--line);
+    }
+
+    .cart-item strong {
+      display: block;
+      margin-bottom: 3px;
+    }
+
+    .from {
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    @media (max-width: 760px) {
+      main { grid-template-columns: 1fr; }
+      .recipe { align-items: flex-start; flex-wrap: wrap; }
+      button { width: 100%; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Recipe Grocery Flow Preview</h1>
+    <p class="subhead">HTML mock of the new behavior: ingredients are tagged, and Add Veggies lets you unselect before adding to cart.</p>
+
+    <section>
+      <p class="eyebrow">This Week</p>
+      <h2>Chosen Recipes</h2>
+      <div class="recipe">
+        <div class="grow">
+          <p class="recipe-title">Paneer Butter Masala</p>
+          <div class="tags">Indian, Paneer</div>
+        </div>
+        <button class="secondary" onclick="openVeggies()">Add Veggies</button>
+        <button class="ghost">Remove</button>
+      </div>
+      <div class="recipe">
+        <div class="grow">
+          <p class="recipe-title">Vegetable Poha</p>
+          <div class="tags">Indian, Quick</div>
+        </div>
+        <button class="secondary" onclick="openVeggies()">Add Veggies</button>
+        <button class="ghost">Remove</button>
+      </div>
+    </section>
+
+    <section>
+      <p class="eyebrow">Ingredient Tags</p>
+      <h2>When Adding Recipe</h2>
+      <div class="tag-row">
+        <div class="ingredient"><span class="pill veggie">Veggies</span><span>Tomatoes</span></div>
+        <div class="ingredient"><span class="pill veggie">Veggies</span><span>Onion</span></div>
+        <div class="ingredient"><span class="pill dairy">Dairy</span><span>Paneer</span></div>
+        <div class="ingredient"><span class="pill spice">Spices</span><span>Garam masala</span></div>
+        <div class="ingredient"><span class="pill pantry">Pantry</span><span>Oil</span></div>
+      </div>
+    </section>
+
+    <section>
+      <p class="eyebrow">Grocery List</p>
+      <h2>Cart</h2>
+      <div id="cart">
+        <p class="from">No grocery items yet. Try Add Veggies.</p>
+      </div>
+    </section>
+  </main>
+
+  <div id="overlay" class="overlay" role="dialog" aria-modal="true">
+    <div class="modal">
+      <div class="modal-head">
+        <div>
+          <p class="eyebrow">Veggies</p>
+          <h2>Add Veggies</h2>
+        </div>
+        <button class="ghost" onclick="closeVeggies()">Close</button>
+      </div>
+
+      <p class="from">All veggies are selected by default. Unselect anything you do not need.</p>
+
+      <label class="check"><input type="checkbox" checked value="Tomatoes"> Tomatoes</label>
+      <label class="check"><input type="checkbox" checked value="Onion"> Onion</label>
+      <label class="check"><input type="checkbox" checked value="Green chili"> Green chili</label>
+      <label class="check"><input type="checkbox" checked value="Coriander leaves"> Coriander leaves</label>
+
+      <button style="width:100%; margin-top:14px;" onclick="addSelected()">Add to Cart</button>
+    </div>
+  </div>
+
+  <script>
+    const overlay = document.getElementById("overlay");
+    const cart = document.getElementById("cart");
+
+    function openVeggies() {
+      overlay.classList.add("open");
+    }
+
+    function closeVeggies() {
+      overlay.classList.remove("open");
+    }
+
+    function addSelected() {
+      const selected = [...overlay.querySelectorAll("input:checked")].map(input => input.value);
+      cart.innerHTML = selected.length
+        ? selected.map(item => `<div class="cart-item"><strong>${item}</strong><span class="from">From Paneer Butter Masala</span></div>`).join("")
+        : `<p class="from">No veggies selected.</p>`;
+      closeVeggies();
+    }
+  </script>
+</body>
+</html>

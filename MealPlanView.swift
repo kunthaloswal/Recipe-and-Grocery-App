@@ -2,11 +2,13 @@ import SwiftUI
 
 struct MealPlanView: View {
     @EnvironmentObject private var recipeStore: RecipeStore
+    @EnvironmentObject private var groceryStore: GroceryStore
     @EnvironmentObject private var mealPlanStore: MealPlanStore
 
     @State private var selectedSegment: MealPlanSegment = .chosen
     @State private var showRecommendedRecipes = true
     @State private var showAllRecipes = true
+    @State private var ingredientSelectionRequest: IngredientSelectionRequest?
 
     private var plannedRecipes: [Recipe] {
         mealPlanStore.plannedRecipes(from: recipeStore.recipes)
@@ -71,6 +73,9 @@ struct MealPlanView: View {
             .onAppear {
                 mealPlanStore.ensureRecommendations(from: recipeStore.recipes)
             }
+            .sheet(item: $ingredientSelectionRequest) { request in
+                IngredientSelectionView(request: request)
+            }
         }
     }
 
@@ -82,8 +87,16 @@ struct MealPlanView: View {
                     .listRowBackground(Color.clear)
             } else {
                 ForEach(plannedRecipes) { recipe in
-                    RecipePlanRow(recipe: recipe, actionTitle: "Remove", actionSystemImage: "minus.circle") {
+                    RecipePlanRow(
+                        recipe: recipe,
+                        actionTitle: "Remove",
+                        actionSystemImage: "minus.circle",
+                        secondaryActionTitle: "Add Veggies",
+                        secondaryActionSystemImage: "cart.badge.plus"
+                    ) {
                         mealPlanStore.toggleRecipe(recipe, from: recipeStore.recipes)
+                    } secondaryAction: {
+                        ingredientSelectionRequest = ingredientRequest(for: .produce, recipe: recipe)
                     }
                 }
             }
@@ -149,6 +162,14 @@ struct MealPlanView: View {
         }
         .listRowBackground(Color.clear)
     }
+
+    private func ingredientRequest(for category: GroceryCategory, recipe: Recipe) -> IngredientSelectionRequest {
+        IngredientSelectionRequest(
+            recipeTitle: recipe.title,
+            category: category,
+            ingredients: groceryStore.ingredients(in: category, from: recipe.ingredients)
+        )
+    }
 }
 
 private enum MealPlanSegment: String, CaseIterable, Identifiable {
@@ -174,7 +195,10 @@ private struct RecipePlanRow: View {
     let recipe: Recipe
     let actionTitle: String
     let actionSystemImage: String
+    var secondaryActionTitle: String? = nil
+    var secondaryActionSystemImage: String? = nil
     let action: () -> Void
+    var secondaryAction: (() -> Void)? = nil
 
     var body: some View {
         HStack(spacing: 12) {
@@ -192,6 +216,15 @@ private struct RecipePlanRow: View {
                             .foregroundStyle(AppTheme.mutedInk)
                     }
                 }
+            }
+
+            if let secondaryActionTitle, let secondaryActionSystemImage, let secondaryAction {
+                Button(action: secondaryAction) {
+                    Label(secondaryActionTitle, systemImage: secondaryActionSystemImage)
+                        .font(.caption.weight(.semibold))
+                }
+                .buttonStyle(.borderless)
+                .accessibilityLabel(secondaryActionTitle)
             }
 
             Button(action: action) {
