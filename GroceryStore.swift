@@ -3,6 +3,7 @@ import Foundation
 enum GroceryCategory: String, Codable, CaseIterable {
     case produce
     case dairy
+    case spices
     case pantry
 }
 
@@ -84,18 +85,22 @@ final class GroceryStore: ObservableObject {
     }
 
     func addProduceIngredients(from ingredients: [String], sourceRecipeTitle: String? = nil) {
-        for ingredient in ingredients {
-            let trimmed = ingredient.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !trimmed.isEmpty, category(for: trimmed) == .produce else { continue }
-            addItem(name: trimmed, category: .produce, sourceRecipeTitle: sourceRecipeTitle)
-        }
+        addIngredients(from: ingredients, matching: .produce, sourceRecipeTitle: sourceRecipeTitle)
     }
 
     func addDairyIngredients(from ingredients: [String], sourceRecipeTitle: String? = nil) {
+        addIngredients(from: ingredients, matching: .dairy, sourceRecipeTitle: sourceRecipeTitle)
+    }
+
+    func addSpiceIngredients(from ingredients: [String], sourceRecipeTitle: String? = nil) {
+        addIngredients(from: ingredients, matching: .spices, sourceRecipeTitle: sourceRecipeTitle)
+    }
+
+    func addIngredients(_ ingredients: [String], as category: GroceryCategory, sourceRecipeTitle: String? = nil) {
         for ingredient in ingredients {
             let trimmed = ingredient.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !trimmed.isEmpty, category(for: trimmed) == .dairy else { continue }
-            addItem(name: trimmed, category: .dairy, sourceRecipeTitle: sourceRecipeTitle)
+            guard !trimmed.isEmpty else { continue }
+            addItem(name: trimmed, category: category, sourceRecipeTitle: sourceRecipeTitle)
         }
     }
 
@@ -110,10 +115,29 @@ final class GroceryStore: ObservableObject {
                 addItem(name: trimmed, category: .produce, sourceRecipeTitle: sourceRecipeTitle)
             case .dairy:
                 addItem(name: trimmed, category: .dairy, sourceRecipeTitle: sourceRecipeTitle)
+            case .spices:
+                continue
             case .pantry:
                 continue
             }
         }
+    }
+
+    func ingredients(in category: GroceryCategory, from ingredients: [String]) -> [String] {
+        var seen = Set<String>()
+        var result: [String] = []
+
+        for ingredient in ingredients {
+            let trimmed = ingredient.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmed.isEmpty, self.category(for: trimmed) == category else { continue }
+
+            let key = GroceryStore.normalizedIngredientKey(for: trimmed)
+            guard !seen.contains(key) else { continue }
+            seen.insert(key)
+            result.append(trimmed)
+        }
+
+        return result
     }
 
     func rememberProduceIngredients(_ ingredients: [String]) {
@@ -187,12 +211,20 @@ final class GroceryStore: ObservableObject {
             return .produce
         }
 
+        if GroceryStore.prioritySpiceKeywords.contains(where: { normalized.contains($0) }) {
+            return .spices
+        }
+
         if GroceryStore.produceKeywords.contains(where: { normalized.contains($0) }) {
             return .produce
         }
 
         if GroceryStore.dairyKeywords.contains(where: { normalized.contains($0) }) {
             return .dairy
+        }
+
+        if GroceryStore.spiceKeywords.contains(where: { normalized.contains($0) }) {
+            return .spices
         }
 
         return .pantry
@@ -215,6 +247,10 @@ final class GroceryStore: ObservableObject {
             category: category,
             sourceRecipeTitles: mergedSources([], sourceRecipeTitle)
         ))
+    }
+
+    private func addIngredients(from ingredients: [String], matching category: GroceryCategory, sourceRecipeTitle: String?) {
+        addIngredients(self.ingredients(in: category, from: ingredients), as: category, sourceRecipeTitle: sourceRecipeTitle)
     }
 
     private func preferredCategory(existing: GroceryCategory, incoming: GroceryCategory) -> GroceryCategory {
@@ -354,5 +390,20 @@ final class GroceryStore: ObservableObject {
         "milk", "yogurt", "curd", "paneer", "cheese", "butter", "ghee", "cream", "buttermilk",
         "sour cream", "kefir", "mozzarella", "cheddar", "parmesan", "ricotta", "mascarpone",
         "whipped cream", "condensed milk"
+    ]
+
+    private static let spiceKeywords: [String] = [
+        "ajwain", "amchur", "asafoetida", "bay leaf", "black pepper", "cardamom", "cayenne",
+        "cinnamon", "clove", "coriander powder", "cumin", "cumin seed", "curry powder",
+        "fennel", "fenugreek", "garam masala", "haldi", "hing", "jeera", "kasuri methi",
+        "mustard seed", "nutmeg", "paprika", "pepper", "rai", "red chili", "red chilli",
+        "saffron", "saunf", "sesame seed", "star anise", "tej patta", "turmeric"
+    ]
+
+    private static let prioritySpiceKeywords: [String] = [
+        "ajwain", "amchur", "asafoetida", "cardamom", "cinnamon", "clove", "coriander powder",
+        "cumin", "cumin seed", "curry powder", "fennel", "fenugreek", "garam masala", "haldi",
+        "hing", "jeera", "kasuri methi", "masala", "mustard seed", "paprika", "red chili powder",
+        "red chilli powder", "saffron", "saunf", "star anise", "tej patta", "turmeric"
     ]
 }

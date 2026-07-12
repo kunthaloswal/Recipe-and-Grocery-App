@@ -117,41 +117,6 @@ struct GroceryListView: View {
     }
 }
 
-private extension GroceryCategory {
-    var title: String {
-        switch self {
-        case .produce:
-            return "Produce"
-        case .dairy:
-            return "Dairy"
-        case .pantry:
-            return "Pantry"
-        }
-    }
-
-    var icon: String {
-        switch self {
-        case .produce:
-            return "leaf"
-        case .dairy:
-            return "drop"
-        case .pantry:
-            return "cabinet"
-        }
-    }
-
-    var tint: Color {
-        switch self {
-        case .produce:
-            return AppTheme.produce
-        case .dairy:
-            return AppTheme.dairy
-        case .pantry:
-            return AppTheme.pantry
-        }
-    }
-}
-
 private struct GroceryItemRow: View {
     let item: GroceryItem
     let onToggle: () -> Void

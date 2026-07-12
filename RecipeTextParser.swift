@@ -44,7 +44,7 @@ enum RecipeImportTextCleaner {
 
     private static func cleanOCRLine(_ line: String) -> String {
         line
-            .replacingOccurrences(of: #"^[•\-_—–]+\s*"#, with: "", options: .regularExpression)
+            .removingLeadingListMarkers()
             .replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
             .trimmingCharacters(in: .whitespacesAndNewlines)
     }
@@ -96,7 +96,7 @@ enum RecipeImportTextCleaner {
     private static func isInstructionLikeLine(_ line: String) -> Bool {
         let lower = normalizedImportKey(line)
         let actionWords = [
-            "add", "boil", "cook", "drain", "heat", "saute", "sauté", "mix",
+            "add", "boil", "cook", "drain", "heat", "saute", "mix",
             "stir", "cover", "serve", "garnish", "blanch", "fry", "roast"
         ]
 
@@ -229,7 +229,7 @@ enum RecipeTextParser {
 
     private static func cleanLine(_ line: String) -> String {
         line
-            .replacingOccurrences(of: #"^\s*[-*•]\s*"#, with: "", options: .regularExpression)
+            .removingLeadingListMarkers()
             .replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
             .trimmingCharacters(in: .whitespacesAndNewlines)
     }
@@ -403,3 +403,25 @@ private extension Array where Element == String {
         return result
     }
 }
+
+private extension String {
+    func removingLeadingListMarkers() -> String {
+        var result = trimmingCharacters(in: .whitespacesAndNewlines)
+
+        while let first = result.first, leadingListMarkerCharacters.contains(first) {
+            result.removeFirst()
+            result = result.trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+
+        return result
+    }
+}
+
+private let leadingListMarkerCharacters: Set<Character> = [
+    "-",
+    "_",
+    "*",
+    Character(UnicodeScalar(0x2022)!),
+    Character(UnicodeScalar(0x2013)!),
+    Character(UnicodeScalar(0x2014)!)
+]

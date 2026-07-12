@@ -12,6 +12,7 @@ enum AppTheme {
     static let mutedInk = Color(light: 0x76685C, dark: 0xB7AA9B)
     static let produce = Color(light: 0x6F8F5D, dark: 0xA5C78C)
     static let dairy = Color(light: 0x6F93A8, dark: 0x9FC1D0)
+    static let spices = Color(light: 0xB87545, dark: 0xD9A066)
     static let pantry = Color(light: 0xC48A3A, dark: 0xE0B56C)
     static let tomato = Color(light: 0xC65F46, dark: 0xF09A7C)
     static let separator = Color(light: 0xE5D7C5, dark: 0x3A322B)
